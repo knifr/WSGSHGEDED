@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Админка</title>
+<style>body{font:15px system-ui;background:#16181d;color:#fff;max-width:560px;margin:0 auto;padding:12px}canvas{image-rendering:pixelated;background:#fff}#map{width:100%}
+input,select,button{font:inherit;padding:9px 12px;border-radius:10px;border:0;margin:3px 3px 3px 0;background:#2a2e38;color:#fff;width:auto}input{width:120px}button{background:#2f80ed;cursor:pointer}.it{background:#23262e;border-radius:12px;padding:10px;margin:8px 0}.on{outline:2px solid #2f80ed}.it canvas{width:80px;margin-right:8px;vertical-align:top}h4{margin:18px 0 4px}</style></head><body>
+<h3>Админка</h3><input id="tk" type="password" placeholder="ADMIN_TOKEN"><button id="in">Войти</button>
+<p id="msg"></p><canvas id="map" width="156" height="156" hidden></canvas><p id="pos"></p>
+<div id="main" hidden>
+<h4>Картинки кланов</h4><div id="list"></div>
+<h4>Задание: чей клан быстрее закрасит</h4>
+<input type="file" id="file" accept="image/*"><br>
+<input id="en" placeholder="Название"><input id="ec" type="number" placeholder="Ширина, клеток"><input id="ep" type="number" placeholder="Приз, очков"><br>
+<button id="ed">Показать</button><button id="eg">Запустить на карте</button><div id="evs"></div>
+<h4>Выдать</h4><select id="gk"><option value="points">очки</option><option value="pixels">пиксели</option><option value="brush">кисть</option><option value="spray">спрей</option><option value="bucket">заливка</option><option value="tnt">динамит</option></select><input id="gw" placeholder="@ник, @канал или all"><input id="gn" type="number" placeholder="Сколько"><button id="gb">Выдать</button>
+<h4>Промокоды</h4><input id="pk" placeholder="КОД"><select id="pt"><option value="points">очки</option><option value="pixels">пиксели</option><option value="brush">кисть</option><option value="spray">спрей</option><option value="bucket">заливка</option><option value="tnt">динамит</option><option value="solo">своя картинка</option></select><input id="pn" type="number" placeholder="Сколько"><input id="pu" type="number" placeholder="Активаций"><button id="pa">Создать</button><div id="prs"></div>
+<h4>Сообщение всем</h4><input id="st" style="width:65%" placeholder="Текст"><button id="sb">Отправить</button>
+<h4>Залить область (клик по карте задаёт x, y)</h4><input id="fx" type="number" placeholder="x"><input id="fy" type="number" placeholder="y"><input id="fw" type="number" placeholder="Ширина"><input id="fh" type="number" placeholder="Высота"><select id="fc"></select><button id="fb">Залить</button>
+</div>
+<script>
+const $=i=>document.getElementById(i),map=$('map'),g=map.getContext('2d');let d,cur=null,pos=null,src=null,useDraft=false;
+async function call(o){const r=await fetch('/admin/api',{method:'POST',body:JSON.stringify({token:$('tk').value,...o})});if(!r.ok){$('msg').textContent='Неверный токен';return}d=await r.json();$('msg').textContent=d.msg||'';$('main').hidden=false;render()}
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function pic(w,h,idx){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');idx.forEach((v,i)=>{if(v){x.fillStyle='rgb('+d.pal[v-1]+')';x.fillRect(i%w,i/w|0,1,1)}});return c}
+function draw(){g.clearRect(0,0,156,156);g.drawImage(pic(156,156,bytes(d.cells)),0,0);g.strokeStyle='#f90';for(const e of d.events)g.strokeRect(e.x-.5,e.y-.5,e.cols+1,e.rows+1);
+if(cur&&pos){g.drawImage(pic(cur.cols,cur.rows,bytes(cur.tpl)),...pos);g.strokeStyle='#f00';g.strokeRect(pos[0]-.5,pos[1]-.5,cur.cols+1,cur.rows+1)}else if(pos){g.fillStyle='#f00';g.fillRect(...pos,1,1)}}
+const mk=(p,t,f)=>{const n=document.createElement('button');n.textContent=t;n.onclick=e=>{e.stopPropagation();f()};p.append(n)};
+function render(){map.hidden=false;cur=useDraft&&d.draft?d.draft:d.items.find(i=>cur&&i.clan===cur.clan)||null;const L=$('list');L.textContent='';
+for(const it of d.items){const e=document.createElement('div');e.className='it'+(it===cur?' on':'');
+const s=document.createElement('canvas');s.width=it.w;s.height=it.h;const x=s.getContext('2d'),im=x.createImageData(it.w,it.h),rgb=bytes(it.rgb);for(let i=0;i<it.w*it.h;i++)im.data.set([rgb[i*3],rgb[i*3+1],rgb[i*3+2],255],i*4);x.putImageData(im,0,0);
+e.append(s,it.name+', загрузил '+it.by,document.createElement('br'));
+mk(e,'Разместить',()=>{if(cur!==it||!pos){$('msg').textContent='Выбери картинку и нажми на карту';return}call({act:'place',clan:it.clan,id:it.id,x:pos[0],y:pos[1]})});mk(e,'Отклонить',()=>call({act:'reject',clan:it.clan,id:it.id}));
+e.onclick=()=>{cur=it;useDraft=false;pos=null;render()};L.append(e)}
+for(const c of d.live){const e=document.createElement('div');e.className='it';mk(e,'Убрать с карты: '+c.name,()=>call({act:'remove',clan:c.clan}));L.append(e)}
+const V=$('evs');V.textContent='';for(const e of d.events){const x=document.createElement('div');x.className='it';x.append(`${e.name}: ${e.done}/${e.total}, приз ${e.prize}. ${e.top.join('; ')||'пока никто'}`,document.createElement('br'));
+mk(x,'Завершить сейчас',()=>call({act:'evend',ev:e.id}));mk(x,'Удалить',()=>call({act:'evdel',ev:e.id}));V.append(x)}
+const Pm=$('prs');Pm.textContent='';for(const r of d.promos){const x=document.createElement('div');x.className='it';x.append(`${r.code}: ${r.kind==='points'?r.n+' очков':r.kind==='solo'?'своя картинка':r.n+' '+r.kind}, осталось ${r.left}, использовали ${r.used} `);mk(x,'Удалить',()=>call({act:'promo_del',code:r.code}));Pm.append(x)}
+if(!$('fc').options.length)for(let i=0;i<=d.pal.length;i++){const o=new Option(i?'цвет '+i:'очистить',i);if(i)o.style.background='rgb('+d.pal[i-1]+')';$('fc').add(o)}
+draw()}
+map.onclick=e=>{const r=map.getBoundingClientRect(),sz=cur?[cur.cols,cur.rows]:[1,1],f=(v,s)=>Math.max(0,Math.min(156-s,Math.floor(v*156/r.width-s/2+.5)));
+pos=[f(e.clientX-r.left,sz[0]),f(e.clientY-r.top,sz[1])];$('fx').value=pos[0];$('fy').value=pos[1];$('pos').textContent=`x=${pos[0]}, y=${pos[1]}`;draw()};
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,128/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*k)),h=Math.max(1,Math.round(im.height*k)),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
+const p=x.getImageData(0,0,w,h).data,o=new Uint8Array(w*h*3);for(let i=0;i<w*h;i++)o.set([p[i*4],p[i*4+1],p[i*4+2]],i*3);let s='';for(let i=0;i<o.length;i+=8192)s+=String.fromCharCode(...o.subarray(i,i+8192));src={w,h,rgb:btoa(s)};$('msg').textContent='Картинка загружена, нажми «Показать»'};im.src=URL.createObjectURL(f)};
+$('in').onclick=()=>call({act:'list'});
+$('ed').onclick=()=>{if(!src){$('msg').textContent='Сначала выбери файл';return}useDraft=true;call({act:'draft',...src,cols:+$('ec').value||32,name:$('en').value,prize:+$('ep').value||500})};
+$('eg').onclick=()=>{if(!pos||!useDraft){$('msg').textContent='Нажми «Показать» и выбери место на карте';return}call({act:'event',x:pos[0],y:pos[1]}).then(()=>{useDraft=false})};
+$('gb').onclick=()=>call({act:'give',kind:$('gk').value,who:$('gw').value,n:+$('gn').value||0});
+$('pa').onclick=()=>call({act:'promo_add',code:$('pk').value,kind:$('pt').value,n:+$('pn').value||1,uses:+$('pu').value||1});
+$('sb').onclick=()=>call({act:'say',text:$('st').value});
+$('fb').onclick=()=>call({act:'fill',x:+$('fx').value,y:+$('fy').value,w:+$('fw').value,h:+$('fh').value,c:+$('fc').value});
+setInterval(()=>{if(d)call({act:'list'})},20000);
+</script></body></html>
